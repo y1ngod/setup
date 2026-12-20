@@ -23,6 +23,29 @@
 
     try { $Host.UI.RawUI.WindowTitle = 'Установка программ' } catch {}
 
+    # winget по умолчанию качает через "Оптимизацию доставки" Windows, которая иногда
+    # зависает на 0%. Переключаем его на обычную загрузку (WinINet).
+    function Set-WingetDownloader {
+        $f = "$env:LOCALAPPDATA\Packages\Microsoft.DesktopAppInstaller_8wekyb3d8bbwe\LocalState\settings.json"
+        try {
+            $cfg = $null
+            if (Test-Path $f) {
+                $raw = (Get-Content $f -Raw -Encoding UTF8) -replace '(?m)^\s*//.*$', ''
+                if ($raw.Trim()) { $cfg = $raw | ConvertFrom-Json }
+            }
+            if (-not $cfg) { $cfg = [pscustomobject]@{} }
+            if (-not $cfg.PSObject.Properties['network']) {
+                $cfg | Add-Member -NotePropertyName network -NotePropertyValue ([pscustomobject]@{})
+            }
+            if ($cfg.network.downloader -eq 'wininet') { return }
+            $cfg.network | Add-Member -NotePropertyName downloader -NotePropertyValue 'wininet' -Force
+            New-Item -ItemType Directory -Force -Path (Split-Path $f) | Out-Null
+            [IO.File]::WriteAllText($f, ($cfg | ConvertTo-Json -Depth 10), (New-Object Text.UTF8Encoding $false))
+        } catch {}
+    }
+    if ($hasWinget) { Set-WingetDownloader }
+    $timeoutMin = 20    # если одна программа ставится дольше - прерываем
+
     function Write-Row([string]$key, [string]$text, [string]$keyColor = 'Yellow', [string]$textColor = 'White') {
         $body = if ($key) { "  [$key]  $text" } else { "  $text" }
         $pad  = [Math]::Max(0, $W - $body.Length)
@@ -101,13 +124,27 @@
         try {
             if ($hasWinget) {
                 $wargs = "install --id $id -e --silent --accept-source-agreements --accept-package-agreements"
-                $proc = Start-Process winget -ArgumentList $wargs -NoNewWindow -Wait -PassThru
-                switch ($proc.ExitCode) {
-                    0           { return 'ok' }
-                    -1978335189 { return 'already' }   # уже установлено, обновлений нет
-                    -1978335212 { return 'notfound' }  # пакет не найден
-                    default     { return 'fail' }
+                $proc = Start-Process winget -ArgumentList $wargs -NoNewWindow -PassThru
+                [void]$proc.Handle   # нужно, чтобы потом прочитать ExitCode
+                if (-not $proc.WaitForExit($timeoutMin * 60 * 1000)) {
+                    try { $proc.Kill() } catch {}
+                    Write-Host "  Зависло дольше $timeoutMin мин, прерываю" -ForegroundColor Red
+                    $code = 'timeout'
+                } else {
+                    $code = $proc.ExitCode
                 }
+                $status = switch ($code) {
+                    0           { 'ok' }
+                    -1978335189 { 'already' }   # уже установлено, обновлений нет
+                    -1978335212 { 'notfound' }  # пакет не найден
+                    default     { 'fail' }
+                }
+                # Для Chrome есть запасной путь - прямо с сайта Google
+                if ($id -eq 'Google.Chrome' -and $status -eq 'fail') {
+                    Write-Host '  Пробую скачать Chrome напрямую с сайта Google...' -ForegroundColor Yellow
+                    if (Install-ChromeDirect) { $status = 'ok' }
+                }
+                return $status
             } elseif ($id -eq 'Google.Chrome') {
                 if (Install-ChromeDirect) { return 'ok' } else { return 'fail' }
             } else {
