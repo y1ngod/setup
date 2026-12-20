@@ -7,21 +7,12 @@
     # Название = ID пакета в winget. Добавляйте свои строки сюда.
     $apps = [ordered]@{
         'Google Chrome'      = 'Google.Chrome'
-        'Mozilla Firefox'    = 'Mozilla.Firefox'
-        '7-Zip'              = '7zip.7zip'
         'WinRAR'             = 'RARLab.WinRAR'
-        'VLC (видеоплеер)'   = 'VideoLAN.VLC'
         'Telegram'           = 'Telegram.TelegramDesktop'
         'Discord'            = 'Discord.Discord'
         'Steam'              = 'Valve.Steam'
         'Spotify'            = 'Spotify.Spotify'
-        'Zoom'               = 'Zoom.Zoom'
         'OBS Studio'         = 'OBSProject.OBSStudio'
-        'qBittorrent'        = 'qBittorrent.qBittorrent'
-        'Notepad++'          = 'Notepad++.Notepad++'
-        'Visual Studio Code' = 'Microsoft.VisualStudioCode'
-        'Python 3'           = 'Python.Python.3.12'
-        'Git'                = 'Git.Git'
     }
     $names = @($apps.Keys)
     $hasWinget = [bool](Get-Command winget -ErrorAction SilentlyContinue)
